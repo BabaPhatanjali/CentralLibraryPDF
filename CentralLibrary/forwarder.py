@@ -2,6 +2,7 @@ import os
 import asyncio
 import time
 from collections import defaultdict
+from datetime import datetime, timezone
 from telethon import TelegramClient, events
 from telethon.errors import FloodWait
 from telethon.functions.channels import JoinChannelRequest
@@ -22,6 +23,8 @@ if not all([API_ID, API_HASH, STRING_SESSION, DEST]):
     exit(1)
 
 API_ID = int(API_ID)
+
+start_date = datetime(2025, 1, 1, tzinfo=timezone.utc)
 
 client = TelegramClient(TelegramClient.StringSession(STRING_SESSION), API_ID, API_HASH)
 
@@ -61,6 +64,10 @@ async def handler(event):
         return
 
     message = event.message
+
+    # Filter messages before Jan 1, 2025
+    if message.date < start_date:
+        return
 
     # Handle albums
     group_id = message.grouped_id
@@ -111,12 +118,43 @@ async def forward_single(message):
         await asyncio.sleep(e.seconds)
         await client.forward_messages(dest_entity, message)
 
+async def forward_historical():
+    dest_entity = await client.get_entity(DEST)
+    for source in SOURCES:
+        source = source.strip()
+        try:
+            if source.startswith('@'):
+                entity = await client.get_entity(source)
+            else:
+                entity = int(source)
+            print(f"Fetching historical messages from {source} since Jan 1, 2025...")
+
+            # Get messages from Jan 1, 2025 onwards (oldest to newest)
+            history = await client.get_messages(entity, limit=None, offset_date=start_date, reverse=True)
+            count = 0
+            for msg in reversed(history):  # reversed to do oldest first
+                if msg.date < start_date:
+                    continue
+                try:
+                    await client.forward_messages(dest_entity, msg)
+                    count += 1
+                    await asyncio.sleep(0.5)  # small delay to avoid flood
+                except FloodWait as e:
+                    print(f"Flood wait during historical: sleeping {e.seconds}s")
+                    await asyncio.sleep(e.seconds)
+            print(f"Forwarded {count} historical messages from {source}")
+        except Exception as e:
+            print(f"Error fetching from {source}: {e}")
+
 async def main():
     await client.start()
     print("Bot started. Forwarding messages...")
 
     # Attempt to auto-join public sources
     await auto_join_sources()
+
+    # Forward historical messages since Jan 1, 2025
+    await forward_historical()
 
     # Keep listening for new messages
     await client.run_until_disconnected()
