@@ -4,8 +4,9 @@ import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from telethon import TelegramClient, events
-from telethon.errors import FloodWait
-from telethon.functions.channels import JoinChannelRequest
+from telethon.errors import FloodError as FloodWait
+from telethon.tl.functions.channels import JoinChannelRequest
+from telethon.sessions import StringSession
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -37,7 +38,7 @@ API_ID = int(API_ID)
 
 start_date = datetime(2025, 1, 1, tzinfo=timezone.utc)
 
-client = TelegramClient(TelegramClient.StringSession(STRING_SESSION), API_ID, API_HASH)
+client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
 album_groups = defaultdict(list)  # group_id: list of messages
 album_tasks = {}  # group_id: task for delayed forwarding
