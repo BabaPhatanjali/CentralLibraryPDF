@@ -176,8 +176,10 @@ async def forward_single(message):
 
 async def forward_historical():
     dest_entity = await client.get_entity(DEST)
-    for source in SOURCES:
+    total_sources = len(SOURCES)
+    for i, source in enumerate(SOURCES, 1):
         source = source.strip()
+        print(f"[{i}/{total_sources}] Processing {source}...")
         try:
             if source.startswith('@'):
                 entity = await client.get_entity(source)
@@ -187,6 +189,7 @@ async def forward_historical():
 
             # Get messages from Jan 1, 2025 onwards (oldest to newest)
             history = await client.get_messages(entity, limit=None, offset_date=start_date, reverse=True)
+            total_messages = len(history)
             count = 0
             for msg in reversed(history):  # reversed to do oldest first
                 if msg.date < start_date:
@@ -208,14 +211,32 @@ async def forward_historical():
                     await client.forward_messages(dest_entity, msg)
                     count += 1
                     forwarded_ids.add(msg.id)  # Add to forwarded set
+                    # Progress update every 10 messages
+                    if count % 10 == 0:
+                        progress = (count / total_messages) * 100 if total_messages > 0 else 0
+                        print(f"  [{source}] Progress: {count}/{total_messages} messages ({progress:.1f}%)")
                     await asyncio.sleep(0.5)  # small delay to avoid flood
                 except FloodWait as e:
                     print(f"Flood wait during historical: sleeping {e.seconds}s")
                     await asyncio.sleep(e.seconds)
                     forwarded_ids.add(msg.id)  # Add to forwarded set even after flood
-            print(f"Forwarded {count} historical messages from {source}")
+            print(f"✓ [{source}] Completed: {count}/{total_messages} messages forwarded")
         except Exception as e:
-            print(f"Error fetching from {source}: {e}")
+            print(f"✗ Error fetching from {source}: {e}")
+        print()  # Empty line between sources
+
+def print_summary(total_forwarded, total_errors):
+    print("\n" + "="*60)
+    print("📊 HISTORICAL FORWARDING SUMMARY")
+    print("="*60)
+    print(f"✅ Total messages forwarded: {total_forwarded}")
+    print(f"🔧 Channels processed: {len(SOURCES)}")
+    print(f"⚠️  Errors encountered: {total_errors}")
+    print(f"📁 IDs saved to: forwarded_ids.txt")
+    print("="*60)
+    print("🔄 Switching to real-time monitoring...")
+    print("Forwarder will now monitor for new PDF messages")
+    print("="*60 + "\n")
 
 async def main():
     await client.start()
@@ -226,6 +247,11 @@ async def main():
 
     # Forward historical messages since Jan 1, 2025
     await forward_historical()
+
+    # Print summary (we'd need to track counts across the function)
+    # For now, just a simple message
+    print("\n✅ Historical forwarding completed!")
+    print("🔄 Starting real-time monitoring for new PDF messages...")
 
     # Keep listening for new messages
     await client.run_until_disconnected()
