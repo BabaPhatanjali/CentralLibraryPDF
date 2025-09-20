@@ -15,6 +15,13 @@ API_HASH = os.getenv('API_HASH')
 STRING_SESSION = os.getenv('STRING_SESSION')
 DEST = os.getenv('DEST')
 SOURCES = os.getenv('SOURCES', '').split(',')
+FILTERS = os.getenv('FILTERS', '')
+filters = {}
+if FILTERS:
+    for filter_str in FILTERS.split(';'):
+        if ':' in filter_str:
+            source, keywords = filter_str.split(':', 1)
+            filters[source.strip()] = set(k.lower().strip() for k in keywords.split(','))
 ALBUM_BUFFER_MS = int(os.getenv('ALBUM_BUFFER_MS', 1500))
 AUTO_JOIN_PUBLIC = os.getenv('AUTO_JOIN_PUBLIC', '1') == '1'
 
@@ -68,6 +75,12 @@ async def handler(event):
     # Filter messages before Jan 1, 2025
     if message.date < start_date:
         return
+
+    # Apply keyword filters if set for this source
+    if found_source in filters:
+        msg_text = message.text or ""
+        if not any(kw in msg_text.lower() for kw in filters[found_source]):
+            return
 
     # Handle albums
     group_id = message.grouped_id
@@ -135,6 +148,11 @@ async def forward_historical():
             for msg in reversed(history):  # reversed to do oldest first
                 if msg.date < start_date:
                     continue
+                # Apply keyword filters if set
+                if source in filters:
+                    msg_text = msg.text or ""
+                    if not any(kw in msg_text.lower() for kw in filters[source]):
+                        continue
                 try:
                     await client.forward_messages(dest_entity, msg)
                     count += 1
