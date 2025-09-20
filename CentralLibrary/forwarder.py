@@ -8,6 +8,7 @@ from telethon.errors import FloodError as FloodWait
 from telethon.tl.functions.channels import JoinChannelRequest
 from telethon.sessions import StringSession
 from dotenv import load_dotenv
+import atexit
 
 load_dotenv()
 
@@ -37,6 +38,18 @@ if not all([API_ID, API_HASH, STRING_SESSION, DEST]):
 API_ID = int(API_ID)
 
 start_date = datetime(2025, 1, 1, tzinfo=timezone.utc)
+
+forwarded_ids_file = 'forwarded_ids.txt'
+forwarded_ids = set()
+if os.path.exists(forwarded_ids_file):
+    with open(forwarded_ids_file, 'r') as f:
+        forwarded_ids = set(line.strip() for line in f if line.strip())
+
+def save_forwarded_ids():
+    with open(forwarded_ids_file, 'w') as f:
+        f.write('\n'.join(str(msg_id) for msg_id in forwarded_ids))
+
+atexit.register(save_forwarded_ids)
 
 client = TelegramClient(StringSession(STRING_SESSION), API_ID, API_HASH)
 
@@ -118,28 +131,48 @@ async def handler(event):
 
 async def forward_album(group_id):
     messages = album_groups[group_id]
+    # Filter out already forwarded messages
+    messages = [m for m in messages if m.id not in forwarded_ids]
+    if not messages:
+        # All messages already forwarded
+        del album_groups[group_id]
+        if group_id in album_tasks:
+            del album_tasks[group_id]
+        return
+
     dest_entity = await client.get_entity(DEST)
 
     try:
         await client.forward_messages(dest_entity, messages)
+        # Add forwarded message IDs
+        for m in messages:
+            forwarded_ids.add(m.id)
     except FloodWait as e:
         print(f"Flood wait: sleeping {e.seconds}s")
         await asyncio.sleep(e.seconds)
         await client.forward_messages(dest_entity, messages)
+        # Add forwarded message IDs even after flood recovery
+        for m in messages:
+            forwarded_ids.add(m.id)
     finally:
         del album_groups[group_id]
         if group_id in album_tasks:
             del album_tasks[group_id]
 
 async def forward_single(message):
+    if message.id in forwarded_ids:
+        return
+
     dest_entity = await client.get_entity(DEST)
 
     try:
         await client.forward_messages(dest_entity, message)
+        forwarded_ids.add(message.id)
     except FloodWait as e:
         print(f"Flood wait: sleeping {e.seconds}s")
         await asyncio.sleep(e.seconds)
         await client.forward_messages(dest_entity, message)
+        forwarded_ids.add(message.id)
 
 async def forward_historical():
     dest_entity = await client.get_entity(DEST)
@@ -158,6 +191,9 @@ async def forward_historical():
             for msg in reversed(history):  # reversed to do oldest first
                 if msg.date < start_date:
                     continue
+                # Skip if already forwarded
+                if msg.id in forwarded_ids:
+                    continue
                 # Apply filters if set
                 if source in filters:
                     filter_type = filters[source]
@@ -171,10 +207,12 @@ async def forward_historical():
                 try:
                     await client.forward_messages(dest_entity, msg)
                     count += 1
+                    forwarded_ids.add(msg.id)  # Add to forwarded set
                     await asyncio.sleep(0.5)  # small delay to avoid flood
                 except FloodWait as e:
                     print(f"Flood wait during historical: sleeping {e.seconds}s")
                     await asyncio.sleep(e.seconds)
+                    forwarded_ids.add(msg.id)  # Add to forwarded set even after flood
             print(f"Forwarded {count} historical messages from {source}")
         except Exception as e:
             print(f"Error fetching from {source}: {e}")
