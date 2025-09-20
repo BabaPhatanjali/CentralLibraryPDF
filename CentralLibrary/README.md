@@ -42,7 +42,7 @@ API_HASH=YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY
 STRING_SESSION=<<<paste the string here>>>
 DEST=@your_destination_channel
 SOURCES=@sourceA,@sourceB,-1001234567890
-FILTERS=@sourceA:keyword1,keyword2;@sourceB:anotherKeyword  # Optional per-source filters
+FILTERS=@sourceA:pdf;@sourceB:keyword1,keyword2  # Optional per-source filters (keywords or 'pdf' for attachments)
 AUTO_JOIN_PUBLIC=1
 ALBUM_BUFFER_MS=1500
 ```
@@ -68,7 +68,7 @@ docker run --name tg-forwarder --restart=unless-stopped --env-file .env tg-forwa
 | `DEST` | Destination channel (@username or channel ID) |
 | `SOURCES` | Comma-separated list of source channels (@username or -100XXXXXXXXXX for private) |
 | `AUTO_JOIN_PUBLIC` | `1` to auto-join public sources, `0` to disable |
-| `FILTERS` | Optional per-source keyword filters. Format: @source:keyword1,keyword2;@source2:other |
+| `FILTERS` | Optional per-source filters. Format: @source:keyword1,keyword2 or @source:pdf for PDF attachments only;@source2:other |
 | `ALBUM_BUFFER_MS` | Buffer time in milliseconds before forwarding albums (default 1500) |
 
 ## Design Choices
