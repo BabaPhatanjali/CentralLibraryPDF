@@ -246,7 +246,7 @@ async def main():
     await auto_join_sources()
 
     # Forward historical messages since Jan 1, 2025
-    await forward_historical()
+    # await forward_historical()  # Disabled for real-time only
 
     # Print summary (we'd need to track counts across the function)
     # For now, just a simple message
