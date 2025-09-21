@@ -25,7 +25,7 @@ Build a resilient poller that checks Telegram channel btsreports for new message
 1. Install Python 3.8+ and pip.
 2. Clone the repository: git clone https://github.com/BabaPhatanjali/AgentY.git && cd AgentY.
 3. Create and activate Python virtual environment if desired.
-4. Install dependencies: pip install telethon python-dotenv.
+4. Install dependencies: pip install telethon python-dotenv cryptg  # (optional: uvloop on Linux/macOS for speedups)
 5. Copy .env.sample to .env and populate variables: TG_API_ID, TG_API_HASH, and optionally TG_STRING_SESSION.
 6. For CI/Cloud usage, generate TG_STRING_SESSION using the process in scripts/bootstrap_session.md.
 
@@ -33,17 +33,21 @@ Build a resilient poller that checks Telegram channel btsreports for new message
 
 See .env.sample for variable details.
 
-| Variable            | Required | Default         | Description                    |
-| ------------------- | -------- | --------------- | ------------------------------ |
-| TG_API_ID           | yes      | -               | Telegram API id                |
-| TG_API_HASH         | yes      | -               | Telegram API hash              |
-| TG_STRING_SESSION   | no       | -               | Use in CI for headless auth    |
-| CHANNELS            | no       | btsreports      | Comma-separated list           |
-| OUT_DIR             | no       | data/btsreports | Output directory               |
-| STATE_DIR           | no       | state           | State directory                |
-| POLL_LIMIT          | no       | 500             | Max messages scanned per run   |
-| DRY_RUN             | no       | 0               | 1 prints plan, writes nothing  |
-| SLACK_WEBHOOK_URL   | no       | -               | If set, post when downloaded>0 |
+| Variable               | Required | Default         | Description                                      |
+| ---------------------- | -------- | --------------- | ------------------------------------------------ |
+| TG_API_ID              | yes      | -               | Telegram API id                                  |
+| TG_API_HASH            | yes      | -               | Telegram API hash                                |
+| TG_STRING_SESSION      | no       | -               | Use in CI for headless auth                      |
+| CHANNELS               | no       | btsreports      | Comma-separated list (poller)                    |
+| OUT_DIR                | no       | data/btsreports | Output directory (poller)                        |
+| STATE_DIR              | no       | state           | State directory (poller)                         |
+| POLL_LIMIT             | no       | 500             | Max messages scanned per run (poller)            |
+| DRY_RUN                | no       | 0               | 1 prints plan, writes nothing (poller)           |
+| SLACK_WEBHOOK_URL      | no       | -               | If set, post when downloaded>0 (poller)          |
+| TG_CHANNEL             | no       | CentralLibraryPDF| Channel for bulk download (download_all_files.py)|
+| TG_OUTDIR              | no       | data/{TG_CHANNEL}| Output directory for bulk downloads              |
+| TG_PARALLEL            | no       | 8               | Parallel download threads (6-10 for 50+ MB files)|
+| TG_REDOWNLOAD          | no       | 0               | 1 to overwrite existing files                    |
 
 ## Running
 
@@ -61,11 +65,13 @@ Override env: DRY_RUN=1 python -m broker_delta.poller for dry mode.
 
 ### Bulk Download
 
-To download all document files from a specified Telegram channel (one-time full archive):
+To download all media files from a specified Telegram channel (one-time full archive with resumable progress):
 
-Execute: python download_all_files.py
+- Install additional dependencies: `pip install cryptg` (and `uvloop` on Linux/macOS for speedup)
+- Set env vars: TG_API_ID, TG_API_HASH (and optional TG_CHANNEL, TG_OUTDIR, TG_PARALLEL=8, TG_REDOWNLOAD=0)
+- Execute: python download_all_files.py
 
-Ensure TG_API_ID and TG_API_HASH are set in .env file for authentication. The script targets the "CentralLibraryPDF" channel by default. Files and metadata are saved to `data/CentralLibraryPDF/`. Use DRY_RUN=1 for a dry run to preview without downloading.
+Defaults to "CentralLibraryPDF" channel. Downloads files to `data/CentralLibraryPDF/`, saves resume state in `cursor.json`, and appends metadata to `manifest.jsonl`. Safe to interrupt/restart (uses Takeout for reduced FloodWait).
 
 ## Operational Safeguards
 
