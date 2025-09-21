@@ -165,6 +165,7 @@ Coverage:
 
 ## Troubleshooting
 
+- Session database locked: due to corrupted or locked session.session file. Kill any python.exe processes and delete session.session and session.session-journal files to regenerate.
 - Authentication issues: verify .env values or regenerate StringSession.
 - FloodWait: scheduler will retry; monitor logs for 'floodwait' event.
 - Duplicate or missing files: review hashes in state and ensure OUT_DIR clean.
